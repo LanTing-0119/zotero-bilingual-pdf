@@ -1,0 +1,83 @@
+<?xml version="1.0"?>
+<?xml-stylesheet href="chrome://global/skin/" type="text/css"?>
+<?xml-stylesheet href="chrome://bilingual-pdf/content/ui.css" type="text/css"?>
+<window xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+        xmlns:html="http://www.w3.org/1999/xhtml"
+        title="双语 PDF 设置">
+  <html:main>
+    <html:h1>双语 PDF 设置</html:h1>
+    <html:p class="notice">
+      请填写两个平台的 API Key。密钥只保存到 macOS Keychain，不会写入 Zotero 配置或日志；留空表示保留当前密钥。
+    </html:p>
+    <html:form id="settings">
+      <html:label>Doc2X API Key
+        <html:input id="doc2x" type="password" autocomplete="off" placeholder="填写 Doc2X API Key" />
+      </html:label>
+      <html:label>DeepSeek API Key
+        <html:input id="deepseek" type="password" autocomplete="off" placeholder="填写 DeepSeek API Key" />
+      </html:label>
+      <html:label>DeepSeek 模型
+        <html:input id="model" type="text" value="deepseek-chat" />
+      </html:label>
+      <html:label>请求超时（秒）
+        <html:input id="timeout" type="number" min="10" max="600" value="120" />
+      </html:label>
+      <html:label>输出文件后缀
+        <html:input id="suffix" type="text" value="_zh-bilingual" />
+      </html:label>
+      <html:div class="form-actions">
+        <html:button type="submit">保存</html:button>
+        <html:button id="close" type="button">关闭</html:button>
+        <html:span id="status"></html:span>
+      </html:div>
+    </html:form>
+  </html:main>
+  <script><![CDATA[
+    const api = window.arguments[0].api;
+    const status = document.getElementById("status");
+    async function load() {
+      try {
+        const config = await api.getConfig();
+        document.getElementById("model").value = config.deepseek_model;
+        document.getElementById("timeout").value = config.request_timeout_seconds;
+        document.getElementById("suffix").value = config.output_suffix;
+        document.getElementById("doc2x").placeholder =
+          config.doc2x_configured ? "已配置，留空则不修改" : "sk-...";
+        document.getElementById("deepseek").placeholder =
+          config.deepseek_configured ? "已配置，留空则不修改" : "sk-...";
+        status.textContent = config.ready
+          ? "Doc2X 和 DeepSeek 均已配置"
+          : "请填写尚未配置的 API Key";
+        status.className = config.ready ? "success" : "error";
+      } catch (error) {
+        status.textContent = "无法连接本地服务：" + error.message;
+        status.className = "error";
+      }
+    }
+    document.getElementById("settings").onsubmit = async event => {
+      event.preventDefault();
+      const payload = {
+        deepseek_model: document.getElementById("model").value.trim(),
+        request_timeout_seconds: Number(document.getElementById("timeout").value),
+        output_suffix: document.getElementById("suffix").value.trim()
+      };
+      const doc2x = document.getElementById("doc2x").value.trim();
+      const deepseek = document.getElementById("deepseek").value.trim();
+      if (doc2x) payload.doc2x_api_key = doc2x;
+      if (deepseek) payload.deepseek_api_key = deepseek;
+      try {
+        await api.updateConfig(payload);
+        document.getElementById("doc2x").value = "";
+        document.getElementById("deepseek").value = "";
+        status.textContent = "已保存";
+        status.className = "success";
+        await load();
+      } catch (error) {
+        status.textContent = error.message;
+        status.className = "error";
+      }
+    };
+    document.getElementById("close").onclick = () => window.close();
+    load();
+  ]]></script>
+</window>

@@ -1,0 +1,81 @@
+<?xml version="1.0"?>
+<?xml-stylesheet href="chrome://global/skin/" type="text/css"?>
+<?xml-stylesheet href="chrome://bilingual-pdf/content/ui.css" type="text/css"?>
+<window xmlns="http://www.mozilla.org/keymaster/gatekeeper/there.is.only.xul"
+        xmlns:html="http://www.w3.org/1999/xhtml"
+        title="双语 PDF 任务队列">
+  <html:main>
+    <html:header>
+      <html:div>
+        <html:h1>翻译任务队列</html:h1>
+        <html:p>任务按提交顺序逐篇处理，单篇失败不会阻塞后续任务。</html:p>
+      </html:div>
+      <html:div class="header-actions">
+        <html:button id="settings">API 设置</html:button>
+        <html:button id="clear-failed">清理失败任务</html:button>
+        <html:button id="refresh">刷新</html:button>
+      </html:div>
+    </html:header>
+    <html:div id="config-warning" class="notice" hidden="hidden">
+      Doc2X 或 DeepSeek API Key 尚未配置。请先打开“API 设置”填写并保存。
+    </html:div>
+    <html:div id="summary"></html:div>
+    <html:div id="jobs" class="job-list"></html:div>
+  </html:main>
+  <script><![CDATA[
+    const api = window.arguments[0].api;
+    const labels = {
+      queued: "排队中", uploading: "上传", ocr: "OCR / 版面解析",
+      translating: "翻译", rendering: "排版", completed: "等待入库",
+      imported: "已完成", failed: "失败", cancelled: "已取消"
+    };
+    const escapeHTML = value => String(value || "").replace(/[&<>"']/g, c =>
+      ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+    async function render() {
+      const root = document.getElementById("jobs");
+      try {
+        const [jobs, config] = await Promise.all([
+          api.listJobs(),
+          api.getConfig()
+        ]);
+        document.getElementById("config-warning").hidden = config.ready;
+        document.getElementById("summary").textContent =
+          `共 ${jobs.length} 个任务，处理中 ${jobs.filter(j => ["queued","uploading","ocr","translating","rendering"].includes(j.status)).length} 个`;
+        root.innerHTML = jobs.map(job => `
+          <section class="job">
+            <div class="job-title">${escapeHTML(job.title)}</div>
+            <div class="job-status">${labels[job.status] || job.status} · ${job.overall_progress}%</div>
+            <progress max="100" value="${job.overall_progress}"></progress>
+            ${job.error ? `<div class="error">${escapeHTML(job.error)}</div>` : ""}
+            <div class="actions">
+              ${["failed","cancelled"].includes(job.status) ? `<button data-retry="${job.id}">重试</button>` : ""}
+              ${["failed","cancelled","imported"].includes(job.status) ? `<button data-delete="${job.id}">删除</button>` : ""}
+              ${["queued","uploading","ocr","translating","rendering"].includes(job.status) ? `<button data-cancel="${job.id}">取消</button>` : ""}
+            </div>
+          </section>`).join("") || "<p class='empty'>暂无任务</p>";
+        root.querySelectorAll("[data-retry]").forEach(el => el.onclick = async () => {
+          await api.retry(el.dataset.retry); await render();
+        });
+        root.querySelectorAll("[data-cancel]").forEach(el => el.onclick = async () => {
+          await api.cancel(el.dataset.cancel); await render();
+        });
+        root.querySelectorAll("[data-delete]").forEach(el => el.onclick = async () => {
+          await api.deleteJob(el.dataset.delete); await render();
+        });
+      } catch (error) {
+        root.innerHTML = `<p class="error">无法连接本地服务：${escapeHTML(error.message)}</p>`;
+      }
+    }
+    document.getElementById("settings").onclick = () => {
+      window.arguments[0].openSettings();
+    };
+    document.getElementById("clear-failed").onclick = async () => {
+      await api.clearFailed();
+      await render();
+    };
+    document.getElementById("refresh").onclick = render;
+    render();
+    const timer = setInterval(render, 2000);
+    window.addEventListener("unload", () => clearInterval(timer));
+  ]]></script>
+</window>

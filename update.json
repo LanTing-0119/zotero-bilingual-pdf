@@ -1,0 +1,19 @@
+{
+  "addons": {
+    "bilingual-pdf@local.zotero": {
+      "updates": [
+        {
+          "version": "0.1.7",
+          "update_link": "https://github.com/LanTing-0119/zotero-bilingual-pdf/releases/download/v0.1.7/zotero-bilingual-pdf-0.1.7.xpi",
+          "update_hash": "sha512:a7078b6b143627ccefddea82cb623942b1f7a3b3f15b437c27c9e0401e2b462e68f7f8790bd04e78213d9682d951b7db72b38c1d7686f18e0131f7cfa13a1a03",
+          "applications": {
+            "zotero": {
+              "strict_min_version": "8.999",
+              "strict_max_version": "10.*"
+            }
+          }
+        }
+      ]
+    }
+  }
+}
